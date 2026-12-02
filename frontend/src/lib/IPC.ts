@@ -26,6 +26,12 @@ import type {
 import { openFromFile, saveToFile } from './files.js'
 import { getSocket } from './socket.js'
 
+/**
+ * Piece creates and updates fail instead of hanging on a dropped socket. A request already sent
+ * may still complete, so creates send a fixed id to make a retry safe. Copy has no such id, so no timeout.
+ */
+const PIECE_WRITE_TIMEOUT_MS = 15_000
+
 export const ipcAPI: BackendApi = {
 	openFromFile: (args: OpenFromFileArgs) => {
 		return openFromFile(args)
@@ -137,13 +143,13 @@ export const ipcAPI: BackendApi = {
 		return getSocket().emitWithAck('pieces', 'read', { rundownId })
 	},
 	addNewPiece: (piece: MutationPieceCreate) => {
-		return getSocket().emitWithAck('pieces', 'create', piece)
+		return getSocket().timeout(PIECE_WRITE_TIMEOUT_MS).emitWithAck('pieces', 'create', piece)
 	},
 	copyPiece: (piece: MutationPieceCopy) => {
 		return getSocket().emitWithAck('pieces', 'copy', piece)
 	},
 	updatePiece: (piece: MutationPieceUpdate) => {
-		return getSocket().emitWithAck('pieces', 'update', piece)
+		return getSocket().timeout(PIECE_WRITE_TIMEOUT_MS).emitWithAck('pieces', 'update', piece)
 	},
 	deletePiece: (pieceId: string) => {
 		return getSocket().emitWithAck('pieces', 'delete', {

@@ -34,6 +34,30 @@ Once up and running in Rundown Editor go to `Settings -> Core Connection` and se
 >
 >    ![Reload data image](docs/reload-data.png)
 
+## MOS plugins
+
+A MOS plugin is an external web app, such as a graphics or media picker, that speaks the MOS plugin protocol. The editor embeds it in an iframe so you can build a piece in it.
+
+### Setup
+
+1. In Settings -> Core Connection, under MOS Plugins, add each plugin's name, URL (e.g. `https://plugin.example.com/`) and piece type. A row needs a name, an `http(s)` URL on another host than the editor, and an existing piece type to save. Plugins whose URL is invalid or whose piece type was deleted are hidden from the piece forms, and their pieces show "The plugin used for this piece is no longer configured".
+2. Use the plugin's final address. A URL that redirects to another origin does not work.
+3. On the plugin server, allow the editor to embed the page: the `frame-ancestors` directive of its Content-Security-Policy header must list the editor's origin, e.g. `Content-Security-Policy: frame-ancestors https://editor.example.com`.
+4. Serve the plugin over https if the editor uses https.
+5. In Sofie Core, go to Settings -> Studio -> Attached Devices -> sofie-rundown-editor and set "Frame rate" (default 25). The editor uses it to convert item times, unless the item or its `mosObj` sets `objTB`.
+
+The plugin runs in a sandboxed iframe and cannot navigate the editor's page.
+
+### Using a plugin
+
+- Create a piece: click "+ Add Piece", then "Add from <plugin name>". A missing name becomes "MOS item" and a missing `itemEdStart` becomes 0, so plugin pieces are never adlibs (a piece is an adlib only when it has no start).
+- Edit a piece: open it, click "Edit in <plugin name>" and press the plugin's Save. The piece saves straight away. Only the name, start and duration the item contains replace the piece's values; the rest keep yours. Any other unsaved changes in the piece form are saved too.
+- If you remove a plugin, its pieces stay but show "The plugin used for this piece is no longer configured".
+
+### Where the data goes
+
+The piece stores the MOS item XML in `payload.mosItem` and the plugin id in `payload.mosPluginId`. The backend sends `payload` to Core inside `attributes`, so blueprints (the Sofie Core code that turns pieces into playout) read `piece.attributes.mosItem`. The item affects playout only if the blueprint reads it.
+
 ## For Developers
 
 ### Project setup
@@ -63,6 +87,14 @@ yarn build
 ```
 yarn lint
 ```
+
+### Run the tests
+
+```
+yarn test
+```
+
+CI also runs it (build, lint, then test).
 
 ### Making a new release
 

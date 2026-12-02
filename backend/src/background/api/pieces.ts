@@ -54,9 +54,13 @@ export const mutations = {
 			return { error: new Error('Missing rundown id or part id') }
 
 		try {
+			// A retry whose first reply was lost reuses its id: it updates the piece the first attempt made.
+			// A clash with a piece in another part changes nothing and fails below.
 			const stmt = db.prepare(`
 				INSERT INTO pieces (id,playlistId,rundownId,segmentId,partId,document)
-				VALUES (?,?,?,?,?,json(?));
+				VALUES (?,?,?,?,?,json(?))
+				ON CONFLICT(id) DO UPDATE SET document = excluded.document
+				WHERE pieces.partId = excluded.partId;
 			`)
 
 			const result = stmt.run(
