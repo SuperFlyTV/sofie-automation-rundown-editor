@@ -152,14 +152,16 @@ export function PiecePropertiesForm({ piece }: { piece: Piece }) {
 										plugin={mosPlugin}
 										initialItemXml={typeof mosItem === 'string' ? mosItem : payloadMosItem}
 										onItem={async (item) => {
-											form.setFieldValue('name', item.name)
-											form.setFieldValue('start', item.start)
-											form.setFieldValue('duration', item.duration)
+											// Only overwrite what the item carries, so the user's own name and timing survive
+											if (item.name !== undefined) form.setFieldValue('name', item.name)
+											if (item.start !== undefined) form.setFieldValue('start', item.start)
+											if (item.duration !== undefined) form.setFieldValue('duration', item.duration)
 											form.setFieldValue('payload.mosItem', item.mosItem)
 											saveFailed.current = false
 											await form.handleSubmit()
 											// A failed save is toasted by onSubmit; a validation failure never reaches it. Keep the frame open for both.
-											if (saveFailed.current || !form.state.canSubmit) throw new Error('Could not save the piece. Try again.')
+											if (saveFailed.current || !form.state.canSubmit)
+												throw new Error('Could not save the piece. Try again.')
 											closeMosEditor()
 										}}
 										onCancel={closeMosEditor}
@@ -167,7 +169,12 @@ export function PiecePropertiesForm({ piece }: { piece: Piece }) {
 								)}
 							/>
 						) : (
-							<Button ref={editButtonRef} type="button" variant="outline-primary" onClick={() => setEditingMos(true)}>
+							<Button
+								ref={editButtonRef}
+								type="button"
+								variant="outline-primary"
+								onClick={() => setEditingMos(true)}
+							>
 								Edit in {mosPlugin.name}
 							</Button>
 						)}
@@ -253,7 +260,11 @@ export function PiecePropertiesForm({ piece }: { piece: Piece }) {
 								>
 									Discard
 								</Button>
-								<Button type="submit" disabled={!canSubmit || isPristine || editingMos} variant="primary">
+								<Button
+									type="submit"
+									disabled={!canSubmit || isPristine || editingMos}
+									variant="primary"
+								>
 									{isSubmitting ? '...' : 'Save'}
 								</Button>
 							</ButtonGroup>

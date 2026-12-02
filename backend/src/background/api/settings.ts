@@ -67,6 +67,19 @@ export const mutations = {
 		}
 
 		try {
+			// The frontend loads these into an iframe; reject e.g. javascript: URLs from any client
+			for (const plugin of payload.mosPlugins ?? []) {
+				let protocol: string | undefined
+				try {
+					protocol = new URL(plugin.url).protocol
+				} catch {
+					// invalid URL: rejected below
+				}
+				if (protocol !== 'http:' && protocol !== 'https:') {
+					throw new Error(`MOS plugin "${plugin.name}" needs an http(s) URL`)
+				}
+			}
+
 			const stmt = db.prepare(`
 				UPDATE settings
 				SET document = (SELECT json_patch(settings.document, json(?)) FROM settings WHERE id = 'settings')

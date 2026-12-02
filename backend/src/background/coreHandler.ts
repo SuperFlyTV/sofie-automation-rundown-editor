@@ -141,8 +141,13 @@ export class CoreHandler {
 			// deviceSettings is untyped in Core's schema; validated below
 			const frameRate = (device?.deviceSettings as { frameRate?: number } | undefined)?.frameRate
 			// Only send a usable rate; otherwise omit it so the frontend uses its default
-			this._connectionInfo.frameRate =
-				typeof frameRate === 'number' && Number.isFinite(frameRate) && frameRate > 0 ? frameRate : undefined
+			const usable =
+				typeof frameRate === 'number' && Number.isFinite(frameRate) && frameRate > 0
+					? frameRate
+					: undefined
+			// The device document changes for other reasons too; only tell clients when the rate does
+			if (usable === this._connectionInfo.frameRate) return
+			this._connectionInfo.frameRate = usable
 			this.sendConnectionInfo()
 		}
 		// removed resets the rate to undefined, so consumers use their default
@@ -192,7 +197,7 @@ export class CoreHandler {
 			.setStatus({
 				statusCode: statusCode,
 				messages: messages,
-				statusDetails: messages.map((message) => ({message}))
+				statusDetails: messages.map((message) => ({ message }))
 			})
 			.catch((e) => console.warn('Error when setting status:' + e))
 	}

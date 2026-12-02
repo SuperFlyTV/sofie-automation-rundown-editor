@@ -8,23 +8,21 @@ import {
 	buildAck,
 	buildAppInfo,
 	readPluginMessage,
-    type PluginEvent
+	type PluginEvent
 } from '~/lib/mosPluginMessages'
 
 const READY_TIMEOUT_MS = 10_000
-const ITEM_TIMEOUT_MS = 30_000
 
 export function MosPluginFrame(props: {
 	// Must have a valid http(s) URL: use plugins from useMosPlugins, which filters the rest out
 	plugin: MosPluginConfig
 	initialItemXml?: string // present means EDIT, absent means CREATE
-	// Called when the plugin sends an item (its own save). Items sent meanwhile are refused until a returned promise settles (or 30s pass); a throw is shown to the user.
+	// Called when the plugin sends an item (its own save). Items, close requests and Cancel are refused until a returned promise settles, so it must settle (e.g. time out); a throw is shown to the user.
 	onItem: (item: MosItemFields) => void | Promise<void>
 	onCancel: () => void
 	workingLabel?: string // status text while onItem runs
-	autoFocus?: boolean // focus the plugin when it loads
 }) {
-	const { plugin, initialItemXml, onItem, onCancel, workingLabel = 'Saving...', autoFocus = true } = props
+	const { plugin, initialItemXml, onItem, onCancel, workingLabel = 'Saving...' } = props
 	const frameRate = useAppSelector(selectFrameRate)
 	// Needed to check who sent a message and to postMessage into the frame
 	const iframeRef = useRef<HTMLIFrameElement>(null)
@@ -49,9 +47,16 @@ export function MosPluginFrame(props: {
 
 	useEffect(() => {
 		const listener = (event: MessageEvent) => {
-			// Other windows can post messages to us; source identifies our iframe,
-			// and the origin check (in readPluginMessage) rejects a frame that navigated elsewhere.
+			/**
+			 * Other windows can post messages to us; source identifies our iframe,
+			 * and the origin check (in readPluginMessage) rejects a frame that navigated elsewhere.
+			 */
 			if (event.source !== iframeRef.current?.contentWindow) return
+			// Usually the plugin URL redirected; its messages are dropped, so say why
+			if (event.origin !== pluginOrigin)
+				console.warn(
+					`Ignoring message from ${event.origin}: ${plugin.name} is configured for ${pluginOrigin}`
+				)
 
 			// Only a problem with the plugin's message is reported back to the plugin as ERROR
 			let msg: PluginEvent | undefined = undefined
@@ -68,7 +73,14 @@ export function MosPluginFrame(props: {
 
 			if (msg.type === 'appInfoRequest') {
 				setReady(true)
-				send(buildAppInfo(initialItemXml))
+				try {
+					send(buildAppInfo(initialItemXml))
+				} catch (e) {
+					// The stored item is unusable; the plugin gets no reply rather than a wrong one
+					setError(
+						`Could not send the stored item to ${plugin.name}: ${e instanceof Error ? e.message : String(e)}`
+					)
+				}
 			} else if (msg.type === 'item') {
 				// A busy refusal is a real refusal; a failure in onItem is shown here and the item stays acknowledged
 				if (busyRef.current) {
@@ -79,26 +91,26 @@ export function MosPluginFrame(props: {
 				busyRef.current = true
 				setError(undefined)
 				setBusy(true)
-				let timer: ReturnType<typeof setTimeout> | undefined
-				const timeout = new Promise<never>((_, reject) => {
-					timer = setTimeout(() => reject(new Error('Timed out. Check whether it was saved.')), ITEM_TIMEOUT_MS)
-				})
-				Promise.race([Promise.resolve().then(() => onItem(msg.item)), timeout])
+				Promise.resolve()
+					.then(() => onItem(msg.item))
 					.catch((e) => {
 						console.error(e)
-						setError(`Could not use the item from ${plugin.name}: ${e instanceof Error ? e.message : String(e)}`)
+						setError(
+							`Could not use the item from ${plugin.name}: ${e instanceof Error ? e.message : String(e)}`
+						)
 					})
 					.finally(() => {
-						clearTimeout(timer)
 						busyRef.current = false
 						setBusy(false)
 					})
 			} else if (msg.type === 'close') {
+				// Closing mid-save would unmount the frame and hide a failed save
+				if (busyRef.current) {
+					send(buildAck('ERROR', 'Busy saving the item'))
+					return
+				}
 				send(buildAck('ACK'))
 				onCancel()
-			} else {
-				// eslint-disable-next-line @typescript-eslint/no-explicit-any
-				throw new Error(`Unknown plugin message type: ${(msg as any).type}`)
 			}
 		}
 		window.addEventListener('message', listener)
@@ -107,7 +119,7 @@ export function MosPluginFrame(props: {
 
 	// Show a warning if the plugin never says hello
 	useEffect(() => {
-		if (ready) return // only matters while not ready
+		if (ready) return
 		const timer = setTimeout(() => setTimedOutAttempt(attempt), READY_TIMEOUT_MS)
 		return () => clearTimeout(timer)
 	}, [attempt, ready])
@@ -122,8 +134,9 @@ export function MosPluginFrame(props: {
 			{!ready &&
 				(timedOut ? (
 					<Alert variant="warning">
-						{plugin.name} did not respond. It may be unreachable, or it may block embedding
-						(frame-ancestors / X-Frame-Options). Check the URL in Settings.
+						{plugin.name} did not respond. It may be unreachable, it may block embedding
+						(frame-ancestors / X-Frame-Options), or its URL may redirect to another address. Check
+						the URL in Settings; use the final address after any redirect.
 						<div className="text-break">URL: {plugin.url}</div>
 						<div className="d-flex gap-2 mt-2">
 							<Button type="button" variant="outline-secondary" onClick={retry}>
@@ -150,7 +163,9 @@ export function MosPluginFrame(props: {
 				ref={iframeRef}
 				src={src}
 				title={plugin.name}
-				onLoad={(e) => autoFocus && e.currentTarget.focus()}
+				// No top-level navigation: a plugin must not be able to take over the editor window
+				sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
+				onLoad={(e) => e.currentTarget.focus()}
 				// Capped so the Save/Cancel buttons below stay on screen
 				style={{ width: '100%', height: '60vh', maxHeight: 'calc(100vh - 220px)', border: 0 }}
 			/>

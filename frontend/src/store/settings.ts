@@ -36,7 +36,10 @@ export interface UpdateSettingsPayload {
 export const updateSettings = createAppAsyncThunk(
 	'settings/updateSettings',
 	async (payload: UpdateSettingsPayload) => {
-		return ipcAPI.updateSettings(payload.settings)
+		const result = await ipcAPI.updateSettings(payload.settings)
+		// The backend acks errors as a serialised Error, which arrives as {}
+		if (!result || Object.keys(result).length === 0) throw new Error('Could not save settings')
+		return result
 	}
 )
 // export const removeSetting = createAppAsyncThunk(

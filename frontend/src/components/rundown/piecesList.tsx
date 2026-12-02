@@ -1,12 +1,12 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Form, Modal } from 'react-bootstrap'
 import { useAppDispatch, useAppSelector } from '~/store/app'
 import './piecesList.scss'
 import { addNewPiece, copyPiece, type NewPiecePayload } from '~/store/pieces'
 import type { MosPluginConfig, Part, Piece } from '~backend/background/interfaces'
 import { toTime } from '~/util/lib'
-import { createSelector } from '@reduxjs/toolkit'
+import { createSelector, nanoid } from '@reduxjs/toolkit'
 import { IconButton } from '../iconButton'
 import { useToasts } from '../toasts/useToasts'
 import { MosPluginFrame } from './mosPluginFrame'
@@ -105,13 +105,28 @@ function PieceRow({ piece }: { piece: Piece }) {
 	}
 
 	return (
-		<tr onClick={pieceRowClick}>
+		<tr
+			onClick={pieceRowClick}
+			// Keyboard access to the row; Enter on the copy button inside must not also open the piece
+			tabIndex={0}
+			aria-label={`Open piece ${piece.name}`}
+			onKeyDown={(e) => {
+				if (e.key === 'Enter' && e.target === e.currentTarget) pieceRowClick()
+			}}
+		>
 			<td className="piece-type" style={{ backgroundColor: manifest?.colour }}>
 				{manifest?.shortName || piece.pieceType}
 			</td>
 			<td className="piece-name">{piece.name}</td>
 			<td>
-				<IconButton onClick={performCopyPiece} />
+				<IconButton
+					aria-label={`Copy piece ${piece.name}`}
+					onClick={(e) => {
+						// Otherwise the row click also opens the original piece
+						e.stopPropagation()
+						performCopyPiece()
+					}}
+				/>
 			</td>
 			<td className="piece-start">{piece.start !== undefined ? toTime(piece.start) : ''}</td>
 			<td className="piece-duration">
@@ -140,7 +155,10 @@ function NewPieceButton({
 
 	const mosPlugins = useMosPlugins()
 	const [activePlugin, setActivePlugin] = useState<MosPluginConfig>()
+	// One id per plugin session, so a retry after a lost reply can't create a second piece
+	const pluginPieceId = useRef('')
 	const [error, setError] = useState<string>()
+	const [creating, setCreating] = useState(false) // create in flight; blocks duplicate clicks and closing
 
 	const [show, setShow] = useState(false)
 	const closeModal = () => {
@@ -164,28 +182,32 @@ function NewPieceButton({
 	const pieceTypeName = (id: string) => typeManifest?.find((m) => m.id === id)?.name ?? id
 
 	const performCreatePiece = async (
-		piece: Pick<NewPiecePayload, 'name' | 'pieceType' | 'start' | 'duration' | 'payload'>,
+		piece: Pick<NewPiecePayload, 'id' | 'name' | 'pieceType' | 'start' | 'duration' | 'payload'>,
 		pluginName?: string
 	) => {
+		let created: Piece
+		setCreating(true)
 		try {
-			const created = await dispatch(
+			created = await dispatch(
 				addNewPiece({ playlistId, rundownId, segmentId, partId, ...piece })
 			).unwrap()
-			// Close only after success: closing unmounts the plugin frame and loses its work
-			closeModal()
-
-			// Navigate user to the new piece
-			await navigate({
-				to: '/rundown/$rundownId/segment/$segmentId/part/$partId/piece/$pieceId',
-				params: { rundownId, segmentId, partId, pieceId: created.id }
-			})
 		} catch (e) {
 			console.error(e)
 			// Keep the modal open so the user can retry
 			throw new Error(
 				`Could not create piece "${piece.name}"${pluginName ? ` from ${pluginName}` : ''}. Try again.`
 			)
+		} finally {
+			setCreating(false)
 		}
+		// Close only after success: closing unmounts the plugin frame and loses its work
+		closeModal()
+
+		// Outside the try: the piece exists, so a navigation failure must not invite a duplicate retry
+		await navigate({
+			to: '/rundown/$rundownId/segment/$segmentId/part/$partId/piece/$pieceId',
+			params: { rundownId, segmentId, partId, pieceId: created.id }
+		}).catch((e) => console.error(e))
 	}
 
 	const firstPieceType = typeManifest?.[0]?.id
@@ -211,7 +233,8 @@ function NewPieceButton({
 				backdrop={activePlugin ? 'static' : true}
 				keyboard={!activePlugin}
 			>
-				<Modal.Header closeButton={!activePlugin}>
+				{/* Also the only control before the plugin, so keyboard users can leave it backwards */}
+				<Modal.Header closeButton={!creating}>
 					<Modal.Title>
 						{activePlugin ? `New piece from ${activePlugin.name}` : 'New piece'}
 					</Modal.Title>
@@ -223,9 +246,11 @@ function NewPieceButton({
 							onItem={(item) =>
 								performCreatePiece(
 									{
-										name: item.name,
+										id: pluginPieceId.current,
+										name: item.name ?? 'MOS item',
 										pieceType: activePlugin.pieceType,
-										start: item.start,
+										// A missing itemEdStart means the item plays from its beginning
+										start: item.start ?? 0,
 										duration: item.duration,
 										payload: { mosItem: item.mosItem, mosPluginId: activePlugin.id }
 									},
@@ -248,8 +273,12 @@ function NewPieceButton({
 											<Button
 												key={plugin.id}
 												variant="outline-primary"
+												disabled={creating}
 												title={`Uses piece type ${pieceTypeName(plugin.pieceType)}`}
-												onClick={() => setActivePlugin(plugin)}
+												onClick={() => {
+													pluginPieceId.current = nanoid()
+													setActivePlugin(plugin)
+												}}
 											>
 												Add from {plugin.name}
 											</Button>
@@ -269,25 +298,23 @@ function NewPieceButton({
 									value={selectedPieceType}
 									onChange={(e) => setSelectedPieceType(e.target.value)}
 								>
-									{typeManifest
-										?.filter((type) => type.entityType === 'piece')
-										.map((piece) => (
-											<option key={`pieceManifest_${piece.id}`} value={piece.id}>
-												{piece.name}
-											</option>
-										))}
+									{typeManifest?.map((piece) => (
+										<option key={`pieceManifest_${piece.id}`} value={piece.id}>
+											{piece.name}
+										</option>
+									))}
 								</Form.Select>
 							</Form.Group>
 						</Modal.Body>
 						<Modal.Footer>
-							<Button variant="secondary" onClick={closeModal}>
+							<Button variant="secondary" disabled={creating} onClick={closeModal}>
 								Cancel
 							</Button>
 							<Button
 								variant="primary"
-								disabled={!selectedPieceType}
+								disabled={!selectedPieceType || creating}
 								onClick={() => {
-									if (!selectedPieceType) return
+									if (!selectedPieceType || creating) return
 									setError(undefined)
 									performCreatePiece({
 										name: getNewPieceName(selectedPieceType),

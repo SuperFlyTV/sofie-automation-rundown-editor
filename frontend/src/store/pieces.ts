@@ -12,6 +12,7 @@ export interface LoadPiecesPayload {
 	rundownId: string
 }
 export interface NewPiecePayload {
+	id?: string // set to make retries idempotent; the backend generates one otherwise
 	playlistId: string | null // TODO - this should be handled by the server..
 	rundownId: string
 	segmentId: string
@@ -30,26 +31,35 @@ export interface RemovePiecePayload {
 	id: string
 }
 
+// The backend acks a failure as a serialised Error (an object with no id) instead of rejecting
+function assertPiece(piece: Piece): Piece {
+	if (!piece?.id) throw new Error('The server could not save the piece')
+	return piece
+}
+
 export const addNewPiece = createAppAsyncThunk(
 	'pieces/addNewPiece',
 	async (payload: NewPiecePayload) => {
-		return ipcAPI.addNewPiece({
-			name: payload.name,
-			playlistId: payload.playlistId,
-			rundownId: payload.rundownId,
-			segmentId: payload.segmentId,
-			partId: payload.partId,
-			pieceType: payload.pieceType,
-			start: payload.start,
-			duration: payload.duration,
-			payload: payload.payload ?? {}
-		})
+		return assertPiece(
+			await ipcAPI.addNewPiece({
+				id: payload.id,
+				name: payload.name,
+				playlistId: payload.playlistId,
+				rundownId: payload.rundownId,
+				segmentId: payload.segmentId,
+				partId: payload.partId,
+				pieceType: payload.pieceType,
+				start: payload.start,
+				duration: payload.duration,
+				payload: payload.payload ?? {}
+			})
+		)
 	}
 )
 export const copyPiece = createAppAsyncThunk(
 	'pieces/copyPiece',
 	async (payload: MutationPieceCopy, { dispatch }) => {
-		const pieceResult = await ipcAPI.copyPiece(payload)
+		const pieceResult = assertPiece(await ipcAPI.copyPiece(payload))
 		dispatch(pushPiece(pieceResult))
 
 		return pieceResult
@@ -58,7 +68,14 @@ export const copyPiece = createAppAsyncThunk(
 export const updatePiece = createAppAsyncThunk(
 	'pieces/updatePiece',
 	async (payload: UpdatePiecePayload) => {
-		return ipcAPI.updatePiece(payload.piece)
+		const { start, duration } = payload.piece
+		// undefined is dropped in transit, so the backend's merge would keep the old value; null removes it
+		const piece = {
+			...payload.piece,
+			start: start ?? null,
+			duration: duration ?? null
+		} as unknown as Piece
+		return assertPiece(await ipcAPI.updatePiece(piece))
 	}
 )
 export const removePiece = createAppAsyncThunk(

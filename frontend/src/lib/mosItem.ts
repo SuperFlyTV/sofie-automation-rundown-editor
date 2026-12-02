@@ -1,15 +1,17 @@
+/** Fields absent from the item are undefined, so an edit keeps the piece's own values */
 export interface MosItemFields {
-	name: string
+	name?: string
 	start?: number // seconds
 	duration?: number // seconds
 	mosItem: string // the original <item> XML
 }
 
-/** MOS item times are in time-base units (frames unless the item says otherwise). Converts to seconds; undefined if the text is not a number. */
+/** MOS item times are in time-base units (frames unless the item says otherwise). Converts to seconds; undefined if absent, throws if not a plain non-negative number. */
 function toSeconds(units: string | undefined, unitsPerSecond: number): number | undefined {
 	if (units === undefined || units.trim() === '') return undefined
-	const n = Number(units)
-	return Number.isFinite(n) ? n / unitsPerSecond : undefined
+	// Number() alone would accept negatives, hex and exponents from an untrusted plugin
+	if (!/^\s*\d+(\.\d+)?\s*$/.test(units)) throw new Error(`Invalid MOS time value: ${units}`)
+	return Number(units) / unitsPerSecond
 }
 
 /** Text of a direct child element of `parent` (not nested ones), or undefined if there is none */
@@ -31,14 +33,14 @@ export function readMosItem(doc: Document, frameRate: number): MosItemFields {
 	if (!item) throw new Error('No <item> element found in MOS message')
 
 	const field = (name: string) => childText(item, name)
-	// objTB (units per second) of the mosObj the item carries, if any, overrides the frame rate
-	const timeBase = Number(item.getElementsByTagName('objTB')[0]?.textContent)
+	// objTB (units per second) on the item or its mosObj, if any, overrides the frame rate
+	const mosObj = Array.from(item.children).find((c) => c.tagName === 'mosObj')
+	const timeBase = Number(field('objTB') ?? (mosObj && childText(mosObj, 'objTB')))
 	const unitsPerSecond = timeBase > 0 ? timeBase : frameRate
 
 	return {
-		name: field('itemSlug')?.trim() || 'MOS item',
-		// A missing itemEdStart means the item plays from its beginning
-		start: toSeconds(field('itemEdStart'), unitsPerSecond) ?? 0,
+		name: field('itemSlug')?.trim() || undefined,
+		start: toSeconds(field('itemEdStart'), unitsPerSecond),
 		duration: toSeconds(field('itemEdDur'), unitsPerSecond),
 		mosItem: new XMLSerializer().serializeToString(item)
 	}

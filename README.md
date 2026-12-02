@@ -36,26 +36,27 @@ Once up and running in Rundown Editor go to `Settings -> Core Connection` and se
 
 ## MOS plugins
 
-A MOS plugin is an external web app (for example a graphics or media picker) that the editor embeds in an iframe so you can build a piece in it. A plugin URL is the address of that web app, e.g. `https://plugin.example.com/`. Plugins speak the MOS plugin protocol.
+A MOS plugin is an external web app, such as a graphics or media picker, that speaks the MOS plugin protocol. The editor embeds it in an iframe so you can build a piece in it.
 
 ### Setup
 
-- Add plugins (name, URL, piece type) in Settings -> Core Connection, under MOS Plugins.
-- The settings form won't save a row with a missing name, a URL that isn't `http(s)`, or an unknown piece type. Existing plugins whose URL is invalid or whose piece type was deleted are hidden from the piece forms.
-- The plugin server must allow the editor to embed it. This is the `frame-ancestors` directive of its Content-Security-Policy header, which lists the origins allowed to embed the page. It must include the editor's origin, e.g. `Content-Security-Policy: frame-ancestors https://editor.example.com`.
-- The plugin must be served over https if the editor is.
-- Frame rate: in Sofie Core go to Settings -> Studio -> Attached Devices -> sofie-rundown-editor and set "Frame rate" (default 25). It is used to convert the plugin's item times.
+1. In Settings -> Core Connection, under MOS Plugins, add each plugin's name, URL (e.g. `https://plugin.example.com/`) and piece type. A row needs a name, an `http(s)` URL and an existing piece type to save. Plugins whose URL is invalid or whose piece type was deleted are hidden from the piece forms, and their pieces show "plugin no longer configured".
+2. Use the plugin's final address. A URL that redirects to another origin does not work.
+3. On the plugin server, allow the editor to embed the page: the `frame-ancestors` directive of its Content-Security-Policy header must list the editor's origin, e.g. `Content-Security-Policy: frame-ancestors https://editor.example.com`.
+4. Serve the plugin over https if the editor uses https.
+5. In Sofie Core, go to Settings -> Studio -> Attached Devices -> sofie-rundown-editor and set "Frame rate" (default 25). The editor uses it to convert item times, unless the item or its `mosObj` sets `objTB`.
+
+The plugin runs in a sandboxed iframe and cannot navigate the editor's page.
 
 ### Using a plugin
 
-- Create a piece: click "+ Add Piece", then use the plugin button "Add from <plugin name>" in the modal.
-- Edit a piece: open it, click "Edit in <plugin name>" and press the plugin's Save; the piece is saved straight away.
-- If the item has no `itemEdStart`, the start is treated as 0, so plugin pieces are never adlibs (a piece is an adlib only when `start === undefined`).
-- If you remove a plugin, its existing pieces stay but show "plugin no longer configured".
+- Create a piece: click "+ Add Piece", then "Add from <plugin name>". A missing name becomes "MOS item" and a missing `itemEdStart` becomes 0, so plugin pieces are never adlibs (a piece is an adlib only when it has no start).
+- Edit a piece: open it, click "Edit in <plugin name>" and press the plugin's Save. The piece saves straight away. Only the name, start and duration the item contains replace the piece's values; the rest keep yours. Any other unsaved changes in the piece form are saved too.
+- If you remove a plugin, its pieces stay but show "plugin no longer configured".
 
 ### Where the data goes
 
-The MOS item (an XML string) is stored in the piece's `payload.mosItem`, and the plugin used in `payload.mosPluginId`. When sending pieces to Core, the backend spreads `payload` into `attributes`, so blueprints read `piece.attributes.mosItem`. A blueprint is the code in Sofie Core that turns pieces into playout; it must read `mosItem` for the item to affect playout.
+The piece stores the MOS item XML in `payload.mosItem` and the plugin id in `payload.mosPluginId`. The backend sends `payload` to Core inside `attributes`, so blueprints (the Sofie Core code that turns pieces into playout) read `piece.attributes.mosItem`. The item affects playout only if the blueprint reads it.
 
 ## For Developers
 

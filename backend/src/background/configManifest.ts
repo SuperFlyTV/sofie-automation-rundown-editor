@@ -11,8 +11,7 @@ const deviceConfigSchema: JSONSchema = {
 		frameRate: {
 			type: 'number',
 			title: 'Frame rate',
-			description:
-				'Used to convert MOS plugin item times. Match the studio frame rate. Default 25.'
+			description: 'Used to convert MOS plugin item times. Match the studio frame rate. Default 25.'
 		}
 	},
 	required: []

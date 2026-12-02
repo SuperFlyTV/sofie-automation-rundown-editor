@@ -1,4 +1,5 @@
 import { useForm } from '@tanstack/react-form'
+import { nanoid } from '@reduxjs/toolkit'
 import { Button, ButtonGroup, Form } from 'react-bootstrap'
 import { BsTrash } from 'react-icons/bs'
 import type { ApplicationSettings, MosPluginConfig } from '~backend/background/interfaces'
@@ -145,9 +146,7 @@ export function MosPluginsForm({ settings }: { settings: ApplicationSettings }) 
 							<Button
 								variant="secondary"
 								className="mb-3"
-								onClick={() =>
-									field.pushValue({ id: crypto.randomUUID(), name: '', url: '', pieceType: '' })
-								}
+								onClick={() => field.pushValue({ id: nanoid(), name: '', url: '', pieceType: '' })}
 							>
 								Add plugin
 							</Button>

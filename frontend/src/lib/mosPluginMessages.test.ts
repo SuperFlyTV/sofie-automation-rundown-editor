@@ -18,6 +18,14 @@ describe('readPluginMessage', () => {
 		expect(send('<mos><ncsAck><status>ACK</status></ncsAck></mos>')).toBeUndefined()
 	})
 
+	it('ignores a message whose root is not <mos>', () => {
+		expect(send('<other><ncsReqAppClose/></other>')).toBeUndefined()
+	})
+
+	it('ignores a string that is not a MOS message', () => {
+		expect(send('{"type":"resize","height":300}')).toBeUndefined()
+	})
+
 	it('maps ncsReqAppInfo', () => {
 		expect(send('<mos><ncsReqAppInfo/></mos>')).toEqual({ type: 'appInfoRequest' })
 	})
@@ -53,6 +61,19 @@ describe('builders', () => {
 		expect(xml).toContain('<runContext>EDIT</runContext>')
 		expect(xml.indexOf(itemXml)).toBeLessThan(xml.indexOf('<ncsInformation>'))
 	})
+
+	it('buildAppInfo re-serializes the stored item', () => {
+		expect(buildAppInfo('<item><itemSlug>a</itemSlug></item>')).toContain(
+			'<item><itemSlug>a</itemSlug></item>'
+		)
+	})
+
+	it.each(['<item>', '<item/><evil/>', '<notItem/>', 'text'])(
+		'buildAppInfo throws on the stored item %s',
+		(bad) => {
+			expect(() => buildAppInfo(bad)).toThrow()
+		}
+	)
 
 	it('buildAck ERROR carries the description', () => {
 		expect(buildAck('ERROR', 'a < b')).toBe(

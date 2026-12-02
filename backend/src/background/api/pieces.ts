@@ -18,6 +18,8 @@ import { mutations as partsMutations } from './parts'
 import { Server, Socket } from 'socket.io'
 import { mutations as typeManifestMutations } from './typeManifests'
 
+const SQLITE_CONSTRAINT_PRIMARYKEY = 1555
+
 export const mutations = {
 	async create(payload: MutationPieceCreate): Promise<{ result?: Piece; error?: Error }> {
 		const { result: pieceTypeManifests } = await typeManifestMutations.read({
@@ -71,6 +73,11 @@ export const mutations = {
 
 			return this.readOne(id)
 		} catch (e) {
+			// A retry whose first reply was lost reuses its id: return the piece the first attempt made
+			if ((e as { errcode?: number }).errcode === SQLITE_CONSTRAINT_PRIMARYKEY && payload.id) {
+				const existing = await this.readOne(id)
+				if (existing.result?.partId === payload.partId) return existing
+			}
 			console.error(e)
 			return { error: e as Error }
 		}

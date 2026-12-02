@@ -27,7 +27,8 @@ describe('readMosItem', () => {
 	})
 
 	it('uses objTB from the item instead of the frame rate', () => {
-		const xml = '<item><itemEdStart>60</itemEdStart><itemEdDur>300</itemEdDur><mosObj><objTB>60</objTB></mosObj></item>'
+		const xml =
+			'<item><itemEdStart>60</itemEdStart><itemEdDur>300</itemEdDur><mosObj><objTB>60</objTB></mosObj></item>'
 		expect(parse(xml, 50)).toMatchObject({ start: 1, duration: 5 })
 	})
 
@@ -35,12 +36,29 @@ describe('readMosItem', () => {
 		expect(parse(withItem('<itemSlug>a</itemSlug>'), 25).duration).toBeUndefined()
 	})
 
-	it('treats a missing itemEdStart as 0', () => {
-		expect(parse(withItem('<itemSlug>a</itemSlug>'), 25).start).toBe(0)
+	// Absent fields stay undefined so an edit keeps what the user set; create applies its own defaults
+	it('leaves start undefined when itemEdStart is missing', () => {
+		expect(parse(withItem('<itemSlug>a</itemSlug>'), 25).start).toBeUndefined()
 	})
 
-	it('falls back to the name "MOS item" when itemSlug is missing', () => {
-		expect(parse(withItem(''), 25).name).toBe('MOS item')
+	it('leaves name undefined when itemSlug is missing or blank', () => {
+		expect(parse(withItem(''), 25).name).toBeUndefined()
+		expect(parse(withItem('<itemSlug> </itemSlug>'), 25).name).toBeUndefined()
+	})
+
+	it('uses objTB placed directly in the item', () => {
+		expect(parse(withItem('<itemEdDur>300</itemEdDur><objTB>60</objTB>'), 50).duration).toBe(5)
+	})
+
+	it('ignores objTB nested anywhere other than the item or its mosObj', () => {
+		const xml = withItem(
+			'<itemEdDur>300</itemEdDur><mosExternalMetadata><mosPayload><objTB>60</objTB></mosPayload></mosExternalMetadata>'
+		)
+		expect(parse(xml, 50).duration).toBe(6)
+	})
+
+	it.each(['-50', '0x10', '1e9', 'abc'])('throws on the time value %s', (v) => {
+		expect(() => parse(withItem(`<itemEdDur>${v}</itemEdDur>`), 25)).toThrow()
 	})
 
 	it('throws on invalid XML', () => {
@@ -63,7 +81,10 @@ describe('readMosItem', () => {
 	})
 
 	it('only reads the first item', () => {
-		const r = parse(`<mos>${withItem('<itemSlug>one</itemSlug>')}${withItem('<itemSlug>two</itemSlug>')}</mos>`, 25)
+		const r = parse(
+			`<mos>${withItem('<itemSlug>one</itemSlug>')}${withItem('<itemSlug>two</itemSlug>')}</mos>`,
+			25
+		)
 		expect(r.name).toBe('one')
 	})
 })
