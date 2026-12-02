@@ -35,8 +35,9 @@ export function readMosItem(doc: Document, frameRate: number): MosItemFields {
 	const field = (name: string) => childText(item, name)
 	// objTB (units per second) on the item or its mosObj, if any, overrides the frame rate
 	const mosObj = Array.from(item.children).find((c) => c.tagName === 'mosObj')
-	const timeBase = Number(field('objTB') ?? (mosObj && childText(mosObj, 'objTB')))
-	const unitsPerSecond = timeBase > 0 ? timeBase : frameRate
+	const unitsPerSecond =
+		[field('objTB'), mosObj && childText(mosObj, 'objTB')].map(Number).find((tb) => tb > 0) ??
+		frameRate
 
 	return {
 		name: field('itemSlug')?.trim() || undefined,

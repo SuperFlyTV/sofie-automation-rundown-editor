@@ -15,7 +15,8 @@ type TextKey = 'name' | 'url'
 /** Returns an error message, or undefined when valid. */
 const validators: Record<keyof Omit<MosPluginConfig, 'id'>, (v: string) => string | undefined> = {
 	name: (v) => (v.trim() ? undefined : 'Name is required'),
-	url: (v) => (parseUrl(v) ? undefined : 'Enter a valid http(s) URL'),
+	url: (v) =>
+		parseUrl(v) ? undefined : 'Enter a valid http(s) URL on another host than this editor',
 	pieceType: (v) => (v ? undefined : 'Piece type is required')
 }
 
@@ -157,7 +158,7 @@ export function MosPluginsForm({ settings }: { settings: ApplicationSettings }) 
 				<Form.Text as="p" className="text-muted">
 					Each plugin page must allow being embedded in an iframe (set <code>frame-ancestors</code>{' '}
 					to include this app) and receives an <code>?origin=</code> parameter. Removing a plugin
-					keeps its existing pieces, which then show &quot;plugin no longer configured&quot;.
+					keeps its existing pieces, which then show that their plugin is no longer configured.
 				</Form.Text>
 
 				<form.Subscribe

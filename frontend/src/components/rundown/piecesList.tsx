@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Form, Modal } from 'react-bootstrap'
 import { useAppDispatch, useAppSelector } from '~/store/app'
@@ -63,17 +63,16 @@ function PieceRow({ piece }: { piece: Piece }) {
 		state.typeManifests.manifests?.find((p) => p.id === piece.pieceType)
 	)
 
-	const pieceRowClick = () => {
-		navigate({
-			to: '/rundown/$rundownId/segment/$segmentId/part/$partId/piece/$pieceId',
-			params: {
-				rundownId: piece.rundownId,
-				segmentId: piece.segmentId,
-				partId: piece.partId,
-				pieceId: piece.id
-			}
-		})
-	}
+	const pieceRoute = {
+		to: '/rundown/$rundownId/segment/$segmentId/part/$partId/piece/$pieceId',
+		params: {
+			rundownId: piece.rundownId,
+			segmentId: piece.segmentId,
+			partId: piece.partId,
+			pieceId: piece.id
+		}
+	} as const
+	const pieceRowClick = () => navigate(pieceRoute)
 
 	const performCopyPiece = () => {
 		// perform operation
@@ -105,19 +104,20 @@ function PieceRow({ piece }: { piece: Piece }) {
 	}
 
 	return (
-		<tr
-			onClick={pieceRowClick}
-			// Keyboard access to the row; Enter on the copy button inside must not also open the piece
-			tabIndex={0}
-			aria-label={`Open piece ${piece.name}`}
-			onKeyDown={(e) => {
-				if (e.key === 'Enter' && e.target === e.currentTarget) pieceRowClick()
-			}}
-		>
+		<tr onClick={pieceRowClick}>
 			<td className="piece-type" style={{ backgroundColor: manifest?.colour }}>
 				{manifest?.shortName || piece.pieceType}
 			</td>
-			<td className="piece-name">{piece.name}</td>
+			<td className="piece-name">
+				{/* The link gives keyboard and screen reader access; the row click is for the mouse */}
+				<Link
+					{...pieceRoute}
+					className="text-reset text-decoration-none"
+					onClick={(e) => e.stopPropagation()}
+				>
+					{piece.name}
+				</Link>
+			</td>
 			<td>
 				<IconButton
 					aria-label={`Copy piece ${piece.name}`}
@@ -155,8 +155,8 @@ function NewPieceButton({
 
 	const mosPlugins = useMosPlugins()
 	const [activePlugin, setActivePlugin] = useState<MosPluginConfig>()
-	// One id per plugin session, so a retry after a lost reply can't create a second piece
-	const pluginPieceId = useRef('')
+	// One id per modal opening, so a retry after a lost reply can't create a second piece
+	const newPieceId = useRef('')
 	const [error, setError] = useState<string>()
 	const [creating, setCreating] = useState(false) // create in flight; blocks duplicate clicks and closing
 
@@ -171,6 +171,7 @@ function NewPieceButton({
 		e.preventDefault()
 		e.stopPropagation()
 
+		newPieceId.current = nanoid()
 		setShow(true)
 	}
 
@@ -246,7 +247,7 @@ function NewPieceButton({
 							onItem={(item) =>
 								performCreatePiece(
 									{
-										id: pluginPieceId.current,
+										id: newPieceId.current,
 										name: item.name ?? 'MOS item',
 										pieceType: activePlugin.pieceType,
 										// A missing itemEdStart means the item plays from its beginning
@@ -275,10 +276,7 @@ function NewPieceButton({
 												variant="outline-primary"
 												disabled={creating}
 												title={`Uses piece type ${pieceTypeName(plugin.pieceType)}`}
-												onClick={() => {
-													pluginPieceId.current = nanoid()
-													setActivePlugin(plugin)
-												}}
+												onClick={() => setActivePlugin(plugin)}
 											>
 												Add from {plugin.name}
 											</Button>
@@ -317,6 +315,7 @@ function NewPieceButton({
 									if (!selectedPieceType || creating) return
 									setError(undefined)
 									performCreatePiece({
+										id: newPieceId.current,
 										name: getNewPieceName(selectedPieceType),
 										pieceType: selectedPieceType
 									}).catch((e: Error) => setError(e.message))

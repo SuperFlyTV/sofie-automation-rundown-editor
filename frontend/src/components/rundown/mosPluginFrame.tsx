@@ -31,6 +31,7 @@ export function MosPluginFrame(props: {
 	const [busy, setBusy] = useState(false) // onItem is running (for display)
 	const busyRef = useRef(false) // same, but readable between renders: two items can arrive before one
 	const [attempt, setAttempt] = useState(0) // changing this remounts the iframe (Retry)
+	const focusedAttempt = useRef<number>(undefined) // focus the plugin once per attempt, not on its own navigations
 	const [error, setError] = useState<string>() // last item/message failure, cleared on next item
 	const timedOut = timedOutAttempt === attempt
 
@@ -70,9 +71,10 @@ export function MosPluginFrame(props: {
 				return
 			}
 			if (!msg) return
+			// Some plugins send an item without asking for app info first
+			setReady(true)
 
 			if (msg.type === 'appInfoRequest') {
-				setReady(true)
 				try {
 					send(buildAppInfo(initialItemXml))
 				} catch (e) {
@@ -165,7 +167,11 @@ export function MosPluginFrame(props: {
 				title={plugin.name}
 				// No top-level navigation: a plugin must not be able to take over the editor window
 				sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
-				onLoad={(e) => e.currentTarget.focus()}
+				onLoad={(e) => {
+					if (focusedAttempt.current === attempt) return
+					focusedAttempt.current = attempt
+					e.currentTarget.focus()
+				}}
 				// Capped so the Save/Cancel buttons below stay on screen
 				style={{ width: '100%', height: '60vh', maxHeight: 'calc(100vh - 220px)', border: 0 }}
 			/>

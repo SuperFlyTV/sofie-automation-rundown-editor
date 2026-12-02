@@ -1,6 +1,6 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MosPluginFrame } from './mosPluginFrame'
 
 vi.mock('~/store/app', () => ({ useAppSelector: () => 25 }))
@@ -49,6 +49,7 @@ const pending = () => {
 	return { promise, resolve }
 }
 
+beforeEach(() => vi.useRealTimers())
 afterEach(() => {
 	act(() => root.unmount())
 	container.remove()
@@ -113,5 +114,21 @@ describe('MosPluginFrame', () => {
 		await post(REQ_INFO)
 		expect(sent).toEqual([])
 		expect(container.querySelector('.alert-danger')?.textContent).toContain('stored item')
+	})
+
+	it('counts any plugin message as a response, not only the info request', async () => {
+		const { post } = await render(async () => {})
+		await post(ITEM)
+		expect(container.textContent).not.toContain('Waiting for')
+	})
+
+	it('warns when the plugin never responds, and Retry waits again', async () => {
+		vi.useFakeTimers()
+		await render(async () => {})
+		await act(async () => vi.advanceTimersByTime(10_000))
+		expect(container.textContent).toContain('did not respond')
+		const retry = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!
+		await act(async () => retry.click())
+		expect(container.textContent).toContain('Waiting for')
 	})
 })

@@ -50,6 +50,11 @@ describe('readMosItem', () => {
 		expect(parse(withItem('<itemEdDur>300</itemEdDur><objTB>60</objTB>'), 50).duration).toBe(5)
 	})
 
+	it('falls back to the mosObj objTB when the item has an empty one', () => {
+		const xml = withItem('<itemEdDur>300</itemEdDur><objTB/><mosObj><objTB>60</objTB></mosObj>')
+		expect(parse(xml, 50).duration).toBe(5)
+	})
+
 	it('ignores objTB nested anywhere other than the item or its mosObj', () => {
 		const xml = withItem(
 			'<itemEdDur>300</itemEdDur><mosExternalMetadata><mosPayload><objTB>60</objTB></mosPayload></mosExternalMetadata>'
